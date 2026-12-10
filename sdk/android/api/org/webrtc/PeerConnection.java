@@ -129,10 +129,12 @@ public class PeerConnection {
     default void onSelectedCandidatePairChanged(CandidatePairChangeEvent event) {}
 
     /** Triggered when media is received on a new stream from remote peer. */
-    @CalledByNative void onAddStream(MediaStream stream);
+    @CalledByNative
+    default void onAddStream(MediaStream stream) {}
 
     /** Triggered when a remote peer close a stream. */
-    @CalledByNative void onRemoveStream(MediaStream stream);
+    @CalledByNative
+    default void onRemoveStream(MediaStream stream) {}
 
     /** Triggered when a remote peer opens a DataChannel. */
     @CalledByNative void onDataChannel(DataChannel dataChannel);
@@ -991,53 +993,6 @@ public class PeerConnection {
   }
 
   /**
-   * Creates an RtpSender without a track.
-   *
-   * <p>This method allows an application to cause the PeerConnection to negotiate sending/receiving
-   * a specific media type, but without having a track to send yet.
-   *
-   * <p>When the application does want to begin sending a track, it can call RtpSender.setTrack,
-   * which doesn't require any additional SDP negotiation.
-   *
-   * <p>Example use:
-   *
-   * <pre>{@code
-   * audioSender = pc.createSender("audio", "stream1");
-   * videoSender = pc.createSender("video", "stream1");
-   * // Do normal SDP offer/answer, which will kick off ICE/DTLS and negotiate
-   * // media parameters....
-   * // Later, when the endpoint is ready to actually begin sending:
-   * audioSender.setTrack(audioTrack, false);
-   * videoSender.setTrack(videoTrack, false);
-   * }</pre>
-   *
-   * <p>Note: This corresponds most closely to "addTransceiver" in the official WebRTC API, in that
-   * it creates a sender without a track. It was implemented before addTransceiver because it
-   * provides useful functionality, and properly implementing transceivers would have required a
-   * great deal more work.
-   *
-   * <p>Note: This is only available with SdpSemantics.PLAN_B specified. Please use addTransceiver
-   * instead.
-   *
-   * @param kind Corresponds to MediaStreamTrack kinds (must be "audio" or "video").
-   * @param stream_id The ID of the MediaStream that this sender's track will be associated with
-   *     when SDP is applied to the remote PeerConnection. If createSender is used to create an
-   *     audio and video sender that should be synchronized, they should use the same stream ID.
-   * @return A new RtpSender object if successful, or null otherwise.
-   */
-  public RtpSender createSender(String kind, String stream_id) {
-    return callWithNative(
-        () -> {
-          RtpSender newSender = PeerConnectionJni.get().createSender(this, kind, stream_id);
-          if (newSender != null) {
-            senders.add(newSender);
-          }
-          return newSender;
-        },
-        null);
-  }
-
-  /**
    * Gets all RtpSenders associated with this peer connection. Note that calling getSenders will
    * dispose of the senders previously returned.
    */
@@ -1313,29 +1268,32 @@ public class PeerConnection {
   /**
    * Free native resources associated with this PeerConnection instance.
    *
-   * This method removes a reference count from the C++ PeerConnection object,
+   * <p>This method removes a reference count from the C++ PeerConnection object,
    * which should result in it being destroyed. It also calls equivalent
    * "dispose" methods on the Java objects attached to this PeerConnection
    * (streams, senders, receivers), such that their associated C++ objects
    * will also be destroyed.
    *
-   * <p>Note that this method cannot be safely called from an observer callback
-   * (PeerConnection.Observer, DataChannel.Observer, etc.). If you want to, for
-   * example, destroy the PeerConnection after an "ICE failed" callback, you
-   * must do this asynchronously (in other words, unwind the stack first). See
-   * <a href="https://bugs.chromium.org/p/webrtc/issues/detail?id=3721">bug
-   * 3721</a> for more details.
+   * <p>The PeerConnection is closed and released on a background thread once calls that are in
+   * progress have finished. This method waits for that unless it is called on a WebRTC thread, for
+   * example from an observer callback (PeerConnection.Observer, SdpObserver, DataChannel.Observer,
+   * etc.), in which case it returns immediately. Observer callbacks may then still be invoked until
+   * the PeerConnection has been closed, and objects returned by calls that were in progress are
+   * disposed together with the PeerConnection.
    */
   public void dispose() {
-    if (lifecycleLock.isDisposed()) {
-      return;
-    }
-    close();
+    boolean onWebRtcThread = PeerConnectionJni.get().isOnWebRtcThread();
+    lifecycleLock.disposeOnTeardownThread(
+        this::closeAndFree, /* waitForCompletion= */ !onWebRtcThread);
+  }
+
+  // Runs on the teardown thread, after calls that were in progress have finished.
+  private void closeAndFree(long ownedPc) {
+    PeerConnectionJni.get().closeOwnedPeerConnection(ownedPc);
     for (MediaStream stream : localStreams) {
-      runWithNative(
-          () ->
-              stream.lifecycleLock.runIfAlive(
-                  nativeStream -> PeerConnectionJni.get().removeLocalStream(this, nativeStream)));
+      stream.lifecycleLock.runIfAlive(
+          nativeStream ->
+              PeerConnectionJni.get().removeLocalStreamFromOwned(ownedPc, nativeStream));
       stream.dispose();
     }
     localStreams.clear();
@@ -1351,8 +1309,7 @@ public class PeerConnection {
     }
     transceivers.clear();
     receivers.clear();
-    lifecycleLock.dispose(
-        ptr -> PeerConnectionJni.get().freeOwnedPeerConnection(ptr));
+    PeerConnectionJni.get().freeOwnedPeerConnection(ownedPc);
   }
 
   /** Returns a pointer to the native webrtc::PeerConnectionInterface. */
@@ -1413,6 +1370,10 @@ public class PeerConnection {
 
     void freeOwnedPeerConnection(long ownedPeerConnection);
 
+    void closeOwnedPeerConnection(long ownedPeerConnection);
+
+    boolean isOnWebRtcThread();
+
     boolean setConfiguration(PeerConnection caller, RTCConfiguration config);
 
     boolean addIceCandidate(
@@ -1431,6 +1392,8 @@ public class PeerConnection {
 
     void removeLocalStream(PeerConnection caller, long stream);
 
+    void removeLocalStreamFromOwned(long ownedPeerConnection, long stream);
+
     boolean oldGetStats(PeerConnection caller, StatsObserver observer, long nativeTrack);
 
     void newGetStats(PeerConnection caller, RTCStatsCollectorCallback callback);
@@ -1439,8 +1402,6 @@ public class PeerConnection {
 
     void newGetStatsReceiver(
         PeerConnection caller, long receiver, RTCStatsCollectorCallback callback);
-
-    RtpSender createSender(PeerConnection caller, String kind, String stream_id);
 
     List<RtpSender> getSenders(PeerConnection caller);
 

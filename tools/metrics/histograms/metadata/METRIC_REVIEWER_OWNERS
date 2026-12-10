@@ -3,6 +3,8 @@ evliu@google.com
 jonross@chromium.org
 # account_manager
 sinhak@chromium.org
+# activity_reporter
+sorin@chromium.org
 # android
 ender@google.com
 mthiesse@chromium.org
@@ -63,7 +65,7 @@ toyoshim@chromium.org
 yigu@chromium.org
 gjc@google.com
 # bluetooth
-chadduffin@chromium.org
+chadduffin@google.com
 crisrael@google.com
 jiajunz@google.com
 khorimoto@chromium.org
@@ -84,14 +86,14 @@ koretadaniel@chromium.org
 # cbor
 zgroza@chromium.org
 # chromeos_hps
-chadduffin@chromium.org
+chadduffin@google.com
 crisrael@google.com
 khorimoto@chromium.org
 tby@chromium.org
 jimmyxgong@chromium.org
 # chromeos
 achuith@chromium.org
-chadduffin@chromium.org
+chadduffin@google.com
 crisrael@google.com
 jiajunz@google.com
 khorimoto@chromium.org
@@ -280,7 +282,7 @@ dschinazi@chromium.org
 nidhijaju@chromium.org
 toyoshim@chromium.org
 # network
-chadduffin@chromium.org
+chadduffin@google.com
 jiajunz@google.com
 khorimoto@chromium.org
 matthewmwang@chromium.org
@@ -349,6 +351,7 @@ smcgruer@chromium.org
 andyphan@chromium.org
 # performance_controls
 agale@chromium.org
+stluong@chromium.org
 # performance_manager
 anthonyvd@chromium.org
 fdoray@chromium.org
@@ -492,6 +495,7 @@ dfried@chromium.org
 dljames@chromium.org
 # toasts
 agale@chromium.org
+stluong@chromium.org
 # translate
 perrier@chromium.org
 curranmax@chromium.org

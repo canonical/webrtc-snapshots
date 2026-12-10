@@ -10,6 +10,7 @@
 
 package org.webrtc;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -55,111 +56,125 @@ public class LoggableTest {
       }
       return false;
     }
+
+    // Unlike isMessageReceived(), compares the whole message.
+    public boolean isExactMessageReceived(String message, Severity sev, String tag) {
+      for (int i = 0; i < messages.size(); i++) {
+        if (messages.get(i).equals(message) && sevs.get(i) == sev && tags.get(i).equals(tag)) {
+          return true;
+        }
+      }
+      return false;
+    }
   }
 
   private final MockLoggable mockLoggable = new MockLoggable();
 
   @Test
   @SmallTest
-  public void testLoggableSetWithoutError() throws InterruptedException {
-    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions
-                                         .builder(InstrumentationRegistry.getTargetContext())
-                                         .setInjectableLogger(mockLoggable, Severity.LS_INFO)
-                                         .setNativeLibraryName(TestConstants.NATIVE_LIBRARY)
-                                         .createInitializationOptions());
+  public void testLoggingConfigSinkReceivesJavaAndNativeMessages() {
+    loadNativeLibraryAndResetLogging();
+    try {
+      assertTrue(Logging.initialize(LoggingConfig.builder().addSink(mockLoggable).build()));
+      String javaMsg = "Java message that should be logged";
+      Logging.d(TAG, javaMsg);
+      // The sink receives the formatted log line, which doesn't include the tag.
+      assertTrue(mockLoggable.isExactMessageReceived(javaMsg + "\n", Severity.LS_INFO, TAG));
+      String nativeMsg = "Native message that should be logged";
+      LoggableTestJni.get().logInfoTestMessage(nativeMsg);
+      assertTrue(mockLoggable.isMessageReceived(nativeMsg, Severity.LS_INFO, NATIVE_FILENAME_TAG));
+    } finally {
+      resetLogging();
+    }
   }
 
   @Test
   @SmallTest
-  public void testMessageIsLoggedCorrectly() throws InterruptedException {
-    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions
-                                         .builder(InstrumentationRegistry.getTargetContext())
-                                         .setInjectableLogger(mockLoggable, Severity.LS_INFO)
-                                         .setNativeLibraryName(TestConstants.NATIVE_LIBRARY)
-                                         .createInitializationOptions());
-    String msg = "Message that should be logged";
-    Logging.d(TAG, msg);
-    assertTrue(mockLoggable.isMessageReceived(msg, Severity.LS_INFO, TAG));
+  public void testLoggingConfigMinSeverityIsApplied() {
+    loadNativeLibraryAndResetLogging();
+    try {
+      assertTrue(Logging.initialize(LoggingConfig.builder()
+                                        .setMinSeverity(Severity.LS_WARNING)
+                                        .addSink(mockLoggable)
+                                        .build()));
+      String infoMsg = "Message that should NOT be logged";
+      Logging.d(TAG, infoMsg);
+      LoggableTestJni.get().logInfoTestMessage(infoMsg);
+      assertFalse(mockLoggable.isMessageReceived(infoMsg));
+      String warningMsg = "Message that should be logged";
+      Logging.w(TAG, warningMsg);
+      assertTrue(mockLoggable.isMessageReceived(warningMsg, Severity.LS_WARNING, TAG));
+    } finally {
+      resetLogging();
+    }
   }
 
   @Test
   @SmallTest
-  public void testLowSeverityIsFiltered() throws InterruptedException {
-    // Set severity to LS_WARNING to filter out LS_INFO and below.
-    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions
-                                         .builder(InstrumentationRegistry.getTargetContext())
-                                         .setInjectableLogger(mockLoggable, Severity.LS_WARNING)
-                                         .setNativeLibraryName(TestConstants.NATIVE_LIBRARY)
-                                         .createInitializationOptions());
-    String msg = "Message that should NOT be logged";
-    Logging.d(TAG, msg);
-    assertFalse(mockLoggable.isMessageReceived(msg));
+  public void testLoggingConfigIsOnlyAppliedOnce() {
+    loadNativeLibraryAndResetLogging();
+    try {
+      assertTrue(Logging.initialize(LoggingConfig.builder().build()));
+      assertFalse(Logging.initialize(LoggingConfig.builder().addSink(mockLoggable).build()));
+      String msg = "Message that should NOT be logged";
+      LoggableTestJni.get().logInfoTestMessage(msg);
+      assertFalse(mockLoggable.isMessageReceived(msg));
+    } finally {
+      resetLogging();
+    }
   }
 
   @Test
   @SmallTest
-  public void testLoggableDoesNotReceiveMessagesAfterUnsetting() {
-    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions
-                                         .builder(InstrumentationRegistry.getTargetContext())
-                                         .setInjectableLogger(mockLoggable, Severity.LS_INFO)
-                                         .setNativeLibraryName(TestConstants.NATIVE_LIBRARY)
-                                         .createInitializationOptions());
-    // Reinitialize without Loggable
-    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions
-                                         .builder(InstrumentationRegistry.getTargetContext())
-                                         .setNativeLibraryName(TestConstants.NATIVE_LIBRARY)
-                                         .createInitializationOptions());
-    String msg = "Message that should NOT be logged";
-    Logging.d(TAG, msg);
-    assertFalse(mockLoggable.isMessageReceived(msg));
+  @SuppressWarnings("EnumOrdinal")
+  public void testLoggingConfigOptionsAreAppliedToNative() {
+    loadNativeLibraryAndResetLogging();
+    try {
+      assertTrue(Logging.initialize(LoggingConfig.builder()
+                                        .setDebugSeverity(Severity.LS_WARNING)
+                                        .setMinSeverity(Severity.LS_ERROR)
+                                        .setLogThreads(true)
+                                        .setLogTimestamps(true)
+                                        .build()));
+      assertEquals(Severity.LS_WARNING.ordinal(), LoggableTestJni.get().getNativeDebugSeverity());
+      assertEquals(Severity.LS_ERROR.ordinal(), LoggableTestJni.get().getNativeMinSeverity());
+      assertTrue(LoggableTestJni.get().getNativeLogThreads());
+      assertTrue(LoggableTestJni.get().getNativeLogTimestamps());
+    } finally {
+      resetLogging();
+    }
   }
 
-  @Test
-  @SmallTest
-  public void testNativeMessageIsLoggedCorrectly() throws InterruptedException {
+  // Loads the native library and resets logging, so that the test can call Logging.initialize().
+  private static void loadNativeLibraryAndResetLogging() {
     PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions
                                          .builder(InstrumentationRegistry.getTargetContext())
-                                         .setInjectableLogger(mockLoggable, Severity.LS_INFO)
                                          .setNativeLibraryName(TestConstants.NATIVE_LIBRARY)
                                          .createInitializationOptions());
-    String msg = "Message that should be logged";
-    LoggableTestJni.get().logInfoTestMessage(msg);
-    assertTrue(mockLoggable.isMessageReceived(msg, Severity.LS_INFO, NATIVE_FILENAME_TAG));
+    resetLogging();
   }
 
-  @Test
-  @SmallTest
-  public void testNativeLowSeverityIsFiltered() throws InterruptedException {
-    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions
-                                         .builder(InstrumentationRegistry.getTargetContext())
-                                         .setInjectableLogger(mockLoggable, Severity.LS_WARNING)
-                                         .setNativeLibraryName(TestConstants.NATIVE_LIBRARY)
-                                         .createInitializationOptions());
-    String msg = "Message that should NOT be logged";
-    LoggableTestJni.get().logInfoTestMessage(msg);
-    assertFalse(mockLoggable.isMessageReceived(msg));
-  }
-
-  @Test
-  @SmallTest
-  public void testNativeLoggableDoesNotReceiveMessagesAfterUnsetting() {
-    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions
-                                         .builder(InstrumentationRegistry.getTargetContext())
-                                         .setInjectableLogger(mockLoggable, Severity.LS_INFO)
-                                         .setNativeLibraryName(TestConstants.NATIVE_LIBRARY)
-                                         .createInitializationOptions());
-    // Reinitialize without Loggable
-    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions
-                                         .builder(InstrumentationRegistry.getTargetContext())
-                                         .setNativeLibraryName(TestConstants.NATIVE_LIBRARY)
-                                         .createInitializationOptions());
-    String msg = "Message that should NOT be logged";
-    LoggableTestJni.get().logInfoTestMessage(msg);
-    assertFalse(mockLoggable.isMessageReceived(msg));
+  // Logging is configured once per process, so tests that call Logging.initialize() must reset
+  // the Java and native state to the defaults.
+  private static void resetLogging() {
+    LoggableTestJni.get().resetLoggingForTesting();
+    Logging.resetForTesting();
+    // The native library stays loaded.
+    Logging.onNativeLibraryLoaded();
   }
 
   @NativeMethods
   interface Natives {
     void logInfoTestMessage(String message);
+
+    void resetLoggingForTesting();
+
+    int getNativeDebugSeverity();
+
+    int getNativeMinSeverity();
+
+    boolean getNativeLogThreads();
+
+    boolean getNativeLogTimestamps();
   }
 }

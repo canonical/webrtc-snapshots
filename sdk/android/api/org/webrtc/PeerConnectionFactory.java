@@ -15,7 +15,6 @@ import android.os.Process;
 import androidx.annotation.Nullable;
 import java.util.List;
 import org.jni_zero.NativeMethods;
-import org.webrtc.Logging.Severity;
 import org.webrtc.audio.AudioDeviceModule;
 import org.webrtc.audio.JavaAudioDeviceModule;
 
@@ -62,20 +61,15 @@ public class PeerConnectionFactory {
     final boolean enableInternalTracer;
     final NativeLibraryLoader nativeLibraryLoader;
     final String nativeLibraryName;
-    @Nullable Loggable loggable;
-    @Nullable Severity loggableSeverity;
 
     private InitializationOptions(Context applicationContext, String fieldTrials,
         boolean enableInternalTracer, NativeLibraryLoader nativeLibraryLoader,
-        String nativeLibraryName, @Nullable Loggable loggable,
-        @Nullable Severity loggableSeverity) {
+        String nativeLibraryName) {
       this.applicationContext = applicationContext;
       this.fieldTrials = fieldTrials;
       this.enableInternalTracer = enableInternalTracer;
       this.nativeLibraryLoader = nativeLibraryLoader;
       this.nativeLibraryName = nativeLibraryName;
-      this.loggable = loggable;
-      this.loggableSeverity = loggableSeverity;
     }
 
     public static Builder builder(Context applicationContext) {
@@ -88,8 +82,6 @@ public class PeerConnectionFactory {
       private boolean enableInternalTracer;
       private NativeLibraryLoader nativeLibraryLoader = new NativeLibrary.DefaultLoader();
       private String nativeLibraryName = "jingle_peerconnection_so";
-      @Nullable private Loggable loggable;
-      @Nullable private Severity loggableSeverity;
 
       Builder(Context applicationContext) {
         this.applicationContext = applicationContext;
@@ -118,16 +110,10 @@ public class PeerConnectionFactory {
         return this;
       }
 
-      public Builder setInjectableLogger(Loggable loggable, Severity severity) {
-        this.loggable = loggable;
-        this.loggableSeverity = severity;
-        return this;
-      }
-
       public PeerConnectionFactory.InitializationOptions createInitializationOptions() {
-        return new PeerConnectionFactory.InitializationOptions(applicationContext, fieldTrials,
-            enableInternalTracer, nativeLibraryLoader, nativeLibraryName, loggable,
-            loggableSeverity);
+        return new PeerConnectionFactory.InitializationOptions(
+            applicationContext, fieldTrials, enableInternalTracer, nativeLibraryLoader,
+            nativeLibraryName);
       }
     }
   }
@@ -321,7 +307,6 @@ public class PeerConnectionFactory {
    * PeerConnectionFactory. Replaces all the old initialization methods. Must not be called while
    * a PeerConnectionFactory is alive.
    */
-  @SuppressWarnings("EnumOrdinal")
   public static void initialize(InitializationOptions options) {
     ContextUtils.initialize(options.applicationContext);
     NativeLibrary.initialize(options.nativeLibraryLoader, options.nativeLibraryName);
@@ -329,17 +314,6 @@ public class PeerConnectionFactory {
     PeerConnectionFactoryJni.get().initializeFieldTrials(options.fieldTrials);
     if (options.enableInternalTracer && !internalTracerInitialized) {
       initializeInternalTracer();
-    }
-    if (options.loggable != null) {
-      Logging.injectLoggable(options.loggable, options.loggableSeverity);
-      PeerConnectionFactoryJni.get()
-          .injectLoggable(new JNILogging(options.loggable), options.loggableSeverity.ordinal());
-    } else {
-      Logging.d(TAG,
-          "PeerConnectionFactory was initialized without an injected Loggable. "
-              + "Any existing Loggable will be deleted.");
-      Logging.deleteInjectedLoggable();
-      PeerConnectionFactoryJni.get().deleteLoggable();
     }
   }
 
@@ -539,8 +513,23 @@ public class PeerConnectionFactory {
     lifecycleLock.runIfAlive(factory -> PeerConnectionFactoryJni.get().stopAecDump(factory));
   }
 
+  /**
+   * Releases the native factory and stops its threads. All PeerConnections created by this factory
+   * must be disposed first, including when both are disposed from the same callback.
+   *
+   * <p>As for {@link PeerConnection#dispose()}, the native factory is released on a background
+   * thread, after any pending PeerConnection teardown. This method waits for that unless it is
+   * called on a WebRTC thread.
+   *
+   * <p>When called on a WebRTC thread, this method can return before the factory has been
+   * released, and {@link #initialize} must not be called until then. Calling this method again on
+   * an application thread waits for the release.
+   */
   public void dispose() {
-    lifecycleLock.dispose(factory -> PeerConnectionFactoryJni.get().freeFactory(factory));
+    boolean onWebRtcThread = PeerConnectionFactoryJni.get().isOnWebRtcThread();
+    lifecycleLock.disposeOnTeardownThread(
+        factory -> PeerConnectionFactoryJni.get().freeFactory(factory),
+        /* waitForCompletion= */ !onWebRtcThread);
     networkThread = null;
     workerThread = null;
     signalingThread = null;
@@ -675,11 +664,9 @@ public class PeerConnectionFactory {
 
     void freeFactory(long factory);
 
+    boolean isOnWebRtcThread();
+
     long getNativePeerConnectionFactory(long factory);
-
-    void injectLoggable(JNILogging jniLogging, int severity);
-
-    void deleteLoggable();
 
     void printStackTrace(int tid);
 

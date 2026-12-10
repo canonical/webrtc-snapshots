@@ -48,7 +48,6 @@ if (is_android) {
       ":libjingle_peerconnection_metrics_default_java",
       ":libvpx_vp8_java",
       ":libvpx_vp9_java",
-      ":logging_java",
       ":peerconnection_java",
       ":screencapturer_java",
       ":surfaceviewrenderer_java",
@@ -116,6 +115,7 @@ if (is_android) {
     ]
 
     deps = [
+      ":base_jni",
       ":dav1d_av1_jni",
       ":internal_jni",
       ":libjingle_peerconnection_jni",
@@ -340,7 +340,6 @@ if (is_android) {
 
       #TODO(bugs.webrtc.org/7452): Make injection mandatory and remove this dep.
       ":java_audio_device_module_java",
-      ":logging_java",
       ":swcodecs_java",
       ":video_api_java",
       ":video_java",
@@ -604,6 +603,7 @@ if (current_os == "linux" || is_android) {
       "src/jni/jni_helpers.cc",
       "src/jni/jni_helpers.h",
       "src/jni/pc/logging.cc",
+      "src/jni/pc/logging.h",
       "src/jni/pc/video.h",
       "src/jni/scoped_java_ref_counted.cc",
       "src/jni/scoped_java_ref_counted.h",
@@ -828,7 +828,6 @@ if (current_os == "linux" || is_android) {
       ":generated_peerconnection_jni",
       ":generated_rtcerror_jni",
       ":internal_jni",
-      ":logging_jni",
       ":native_api_jni",
       ":native_api_stacktrace",
       "..:media_constraints",
@@ -874,6 +873,7 @@ if (current_os == "linux" || is_android) {
       "../../api/neteq:neteq_api",
       "../../api/rtc_event_log",
       "../../api/rtc_event_log:rtc_event_log_factory",
+      "../../api/task_queue",
       "../../api/task_queue:default_task_queue_factory",
       "../../api/transport:bitrate_settings",
       "../../api/transport:enums",
@@ -1263,16 +1263,6 @@ if (current_os == "linux" || is_android) {
   # Internal targets #
   ####################
 
-  rtc_android_library("logging_java") {
-    sources = [ "src/java/org/webrtc/JNILogging.java" ]
-
-    deps = [
-      ":base_java",
-      ":generated_logging_jni_java",
-      "../../rtc_base:base_java",
-    ]
-  }
-
   # Internal code that is needed by native_api_jni. The code cannot be placed in
   # base_jni because native_api_jni depends on the code (and base_jni depends on
   # native_api_jni).
@@ -1309,24 +1299,6 @@ if (current_os == "linux" || is_android) {
       "../../rtc_base:checks",
       "../../rtc_base:refcount",
       "../../rtc_base:timeutils",
-    ]
-  }
-
-  rtc_library("logging_jni") {
-    visibility = [ "*" ]
-    sources = [
-      "src/jni/logging/log_sink.cc",
-      "src/jni/logging/log_sink.h",
-    ]
-
-    deps = [
-      ":base_jni",
-      ":generated_logging_jni",
-      ":internal_jni",
-      ":native_api_jni",
-      "../../rtc_base:checks",
-      "../../rtc_base:logging",
-      "//third_party/abseil-cpp/absl/strings:string_view",
     ]
   }
 
@@ -1630,10 +1602,6 @@ if (current_os == "linux" || is_android) {
 
   # Generated JNI for internal targets.
 
-  generate_jni("generated_logging_jni") {
-    sources = [ "src/java/org/webrtc/JNILogging.java" ]
-  }
-
   generate_jni("generated_audio_device_module_base_jni") {
     sources = [ "src/java/org/webrtc/audio/WebRtcAudioManager.java" ]
     namespace = "webrtc::jni"
@@ -1750,6 +1718,7 @@ if (is_android) {
       configs += [ "//build/config/android:hide_all_but_jni" ]
 
       deps = [
+        ":base_jni",
         ":instrumentationtests_jni",
         ":internal_jni",
         ":libjingle_peerconnection_jni",
@@ -1931,6 +1900,7 @@ if (is_android) {
         "../../api:media_stream_interface",
         "../../api:scoped_refptr",
         "../../api/video:video_frame",
+        "../../api/video:video_rtp_headers",
         "../../rtc_base:threading",
         "../../test:create_test_environment",
         "../../test:test_support",
@@ -1987,6 +1957,7 @@ if (is_android) {
       "tests/src/org/webrtc/GlGenericDrawerTest.java",
       "tests/src/org/webrtc/HardwareVideoEncoderTest.java",
       "tests/src/org/webrtc/IceCandidateTest.java",
+      "tests/src/org/webrtc/LoggingTest.java",
       "tests/src/org/webrtc/NativeLifecycleLockTest.java",
       "tests/src/org/webrtc/RefCountDelegateTest.java",
       "tests/src/org/webrtc/RenderSynchronizerTest.java",
@@ -2005,6 +1976,8 @@ if (is_android) {
       ":peerconnection_java",
       ":video_api_java",
       ":video_java",
+      "../../rtc_base:base_java",
+      "../../rtc_base:base_java_jni_java",
       "//third_party/android_deps:guava_android_java",
       "//third_party/androidx:androidx_annotation_annotation_java",
       "//third_party/androidx:androidx_test_runner_java",

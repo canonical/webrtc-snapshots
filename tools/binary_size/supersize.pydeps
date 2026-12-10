@@ -28,12 +28,14 @@
 ../grit/grit/node/__init__.py
 ../grit/grit/node/base.py
 ../grit/grit/node/brotli_util.py
+../grit/grit/node/compress_util.py
 ../grit/grit/node/include.py
 ../grit/grit/node/message.py
 ../grit/grit/node/misc.py
 ../grit/grit/node/node_io.py
 ../grit/grit/node/structure.py
 ../grit/grit/node/variant.py
+../grit/grit/node/zstd_util.py
 ../grit/grit/pseudo.py
 ../grit/grit/pseudolocales.py
 ../grit/grit/tclib.py
@@ -60,6 +62,7 @@ libsupersize/dir_metadata.py
 libsupersize/disassembly_util.py
 libsupersize/dwarfdump.py
 libsupersize/file_format.py
+libsupersize/file_format_v2.py
 libsupersize/function_signature.py
 libsupersize/json_config_parser.py
 libsupersize/linker_map_parser.py
@@ -78,4 +81,5 @@ libsupersize/r8_disassembly.py
 libsupersize/readelf.py
 libsupersize/stream_reader.py
 libsupersize/string_extract.py
+libsupersize/vpython.toml
 libsupersize/zip_util.py

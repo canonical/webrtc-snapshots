@@ -42,10 +42,62 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//components/critical_actions/core/browser/critical_action_redirect_metrics_recorder.h:RedirectType) -->
 
+<!-- LINT.IfChange(OpenConversationSource) -->
+
+<variants name="OpenConversationSource">
+  <variant name="CriticalActionRow"
+      summary="the per-action 'Open chat' button on a critical action row"/>
+  <variant name="EntryMenu"
+      summary="the visit-level 'Go to Gemini chat' linkout (the history entry
+               menu item on Desktop, the 'Gemini actions' header button on
+               Android)"/>
+</variants>
+
+<!-- LINT.ThenChange(
+    //chrome/browser/critical_actions/critical_action_ui_utils.cc:OpenConversationSourceToHistogramSuffix,
+    //components/critical_actions/core/browser/critical_action_types.h:OpenConversationSource,
+    //ui/webui/resources/cr_components/history/history.mojom:OpenConversationSource,
+) -->
+
+<histogram
+    name="CriticalActions.ConversationAnchorResolutionOutcome.{ActionSource}"
+    enum="CriticalActionConversationAnchorResolutionOutcome"
+    expires_after="2027-11-01">
+  <owner>heychirag@google.com</owner>
+  <owner>polonium@google.com</owner>
+  <summary>
+    Records whether a critical action triggered by {ActionSource} was assigned a
+    conversation anchor (e.g. the Gemini turn that caused it), and if not, why.
+    Recorded once per critical action when it is logged, before it is associated
+    with a history visit, and only while action-level chat linkouts are enabled.
+
+    The anchor is the one most recently set for the action's task when the
+    action is logged. Setting the same anchor again (e.g. for each batch of
+    actions of one turn) does not change attribution, but an action that is
+    logged after a different anchor was set (e.g. an asynchronous event from an
+    earlier turn) gets the newer anchor and is still recorded as &quot;Success:
+    Resolved from in-memory cache&quot;.
+
+    Because it is recorded when the action is logged, this includes actions that
+    are dropped before they are associated with a history visit (see
+    CriticalActions.VisitIdResolutionOutcome.{ActionSource}) and are never
+    saved, so its total is not comparable to
+    CriticalActions.EventLogged.{ActionSource}.
+
+    For actor tasks started from Glic, actions that the Glic web client performs
+    without a turn ID clear the task's anchor, so critical actions they cause
+    are recorded as &quot;Failed: Cache miss at enqueue time&quot;. The web
+    client sends the same turn ID for all actions of one response turn (e.g. all
+    actuation rounds of one prompt), so the anchor only changes when a new turn
+    starts.
+  </summary>
+  <token key="ActionSource" variants="ActionSource"/>
+</histogram>
+
 <histogram
     name="CriticalActions.ConversationIdDeferredResolutionOutcome.{ActionSource}"
     enum="CriticalActionConversationIdDeferredResolutionOutcome"
-    expires_after="2027-01-01">
+    expires_after="2027-11-01">
   <owner>kutylbeky@google.com</owner>
   <owner>polonium@google.com</owner>
   <summary>
@@ -98,10 +150,15 @@ chromium-metrics-reviews@google.com.
   <owner>kalinino@google.com</owner>
   <owner>polonium@google.com</owner>
   <summary>
-    Records the ActionType category (e.g. form fill, password manager login,
-    federated login, download, OTP) of a critical action. Recorded in
-    CriticalActionService::AddCriticalAction whenever a new critical action is
-    added to the service to be persisted to the database by {ActionSource}.
+    Records the category (e.g. form fill, password manager login, federated
+    login, download, OTP) of each critical action triggered by {ActionSource}
+    that is saved to the critical action history. For most sources, an action is
+    saved once it has been associated with a history visit; actions that are
+    dropped before that are not recorded (see
+    CriticalActions.VisitIdResolutionOutcome.{ActionSource}).
+
+    Since M160, Autofill records form fills as their form fill group
+    (FormFillContactInfo or FormFillPayments) instead of FormFill.
   </summary>
   <token key="ActionSource" variants="ActionSource"/>
 </histogram>
@@ -122,16 +179,35 @@ chromium-metrics-reviews@google.com.
   <token key="ActionSource" variants="ActionSource"/>
 </histogram>
 
-<histogram name="CriticalActions.OpenConversationResult"
+<histogram name="CriticalActions.OpenConversation.HasConversationAnchor"
+    enum="Boolean" expires_after="2027-11-01">
+  <owner>heychirag@google.com</owner>
+  <owner>polonium@google.com</owner>
+  <summary>
+    Records whether a critical action has a conversation anchor (e.g. the Gemini
+    turn that caused it) when the user clicks its 'Open chat' button on the
+    Chrome History page. A critical action only has an anchor if one was known
+    when the action was recorded. This doesn't reflect whether the conversation
+    was then opened at that turn. Only recorded while action-level chat linkouts
+    are enabled, and only if the critical action is found, so at most once per
+    CriticalActions.OpenConversationResult.CriticalActionRow sample. It is
+    recorded before the conversation is opened, so it includes attempts that
+    then fail.
+  </summary>
+</histogram>
+
+<histogram name="CriticalActions.OpenConversationResult.{Source}"
     enum="OpenConversationResult" expires_after="2027-11-01">
   <owner>heychirag@google.com</owner>
   <owner>polonium@google.com</owner>
   <summary>
-    Records the outcome of attempting to open a Gemini conversation session
-    associated with a critical action visit from the Chrome History page.
-    Recorded in BrowsingHistoryHandler whenever the user clicks 'Go to Gemini
-    chat' in the history entry menu.
+    Records the outcome of each attempt to open the Gemini conversation of a
+    critical action from {Source} on the Chrome History page. While action-level
+    chat linkouts are disabled, attempts from CriticalActionRow open the
+    conversation without targeting a turn, but are still recorded under
+    CriticalActionRow.
   </summary>
+  <token key="Source" variants="OpenConversationSource"/>
 </histogram>
 
 <histogram name="CriticalActions.VisitIdResolutionOutcome.{ActionSource}"
