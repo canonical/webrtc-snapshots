@@ -25,6 +25,8 @@ DEPS_TO_USE = [
   'src/third_party/nasm',
   'src/third_party/libsrtp',
   'src/third_party/crc32c/src',
+  'src/third_party/libgav1/src',
+  'src/third_party/sframe/src',
 ]
 
 THIRD_PARTY_TO_KEEP = [
@@ -38,6 +40,8 @@ THIRD_PARTY_TO_KEEP = [
   'src/third_party/pffft',
   'src/third_party/rnnoise',
   'src/third_party/crc32c',
+  'src/third_party/libgav1',
+  'src/third_party/sframe',
 ]
 
 EXTRA_TO_REMOVE = [
